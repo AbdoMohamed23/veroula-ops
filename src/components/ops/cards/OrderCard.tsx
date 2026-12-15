@@ -11,7 +11,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { egpToSar, formatCurrency, formatDate, getOrderDisplayAmounts } from '@/lib/format'
+import { formatCurrency, formatDate, getOrderDisplayAmounts } from '@/lib/format'
 import { getStatusBadge } from '@/lib/status'
 import { cn } from '@/lib/utils'
 import type { Order, Product } from '@/types/ops'
@@ -306,19 +306,19 @@ export function OrderCard({
                     <div>
                       <span className="text-muted-foreground text-[9px] block">السعر</span>
                       <span className="font-medium text-foreground">
-                        {formatCurrency(isSar ? egpToSar(ex.price, disp.rate) : ex.price, disp.currency)}
+                        {formatCurrency(ex.price, 'EGP')}
                       </span>
                     </div>
                     <div>
                       <span className="text-muted-foreground text-[9px] block">العربون</span>
                       <span className="text-green-500 font-medium">
-                        {formatCurrency(isSar ? egpToSar(ex.deposit, disp.rate) : ex.deposit, disp.currency)}
+                        {formatCurrency(ex.deposit, 'EGP')}
                       </span>
                     </div>
                     <div>
                       <span className="text-muted-foreground text-[9px] block">المتبقي</span>
                       <span className="text-amber-500 font-medium">
-                        {formatCurrency(isSar ? egpToSar(ex.remaining, disp.rate) : ex.remaining, disp.currency)}
+                        {formatCurrency(ex.remaining, 'EGP')}
                       </span>
                     </div>
                   </div>

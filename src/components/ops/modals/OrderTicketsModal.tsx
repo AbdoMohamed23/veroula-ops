@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { egpToSar, formatCurrency, formatDate, getOrderDisplayAmounts } from '@/lib/format'
+import { formatCurrency, formatDate, getOrderDisplayAmounts } from '@/lib/format'
 import { getStatusBadgeForTicket } from '@/lib/status'
 import { cn } from '@/lib/utils'
 import type { Order } from '@/types/ops'
@@ -64,7 +64,7 @@ const executorToggles: Record<ToggleKey, boolean> = {
 }
 
 const executionToggles: Record<ToggleKey, boolean> = {
-  clientName: false,
+  clientName: true,
   clientPhone: false,
   address: false,
   deliveryPeriod: false,
@@ -146,7 +146,6 @@ export function OrderTicketsModal({
       }
     }
 
-    const isSar = disp.currency === 'SAR'
     const detail = order.executorsDetail
     if (selectedExecutorIdx !== 'all' && detail && detail[selectedExecutorIdx]) {
       const ex = detail[selectedExecutorIdx]
@@ -161,9 +160,9 @@ export function OrderTicketsModal({
       const combinedNotes = [ex.notes, order.notes].filter(Boolean).join('\n')
       return {
         images: Array.from(new Set(imgs)),
-        price: isSar ? egpToSar(ex.price, disp.rate) : ex.price,
-        deposit: isSar ? egpToSar(ex.deposit, disp.rate) : ex.deposit,
-        remaining: isSar ? egpToSar(ex.remaining, disp.rate) : ex.remaining,
+        price: ex.price,
+        deposit: ex.deposit,
+        remaining: ex.remaining,
         deliveryDate: ex.deliveryPeriod || order.executorDeliveryDate || '',
         executorName: ex.executorName || '',
         notes: combinedNotes,
@@ -177,14 +176,14 @@ export function OrderTicketsModal({
     }
     return {
       images: Array.from(new Set(combinedImages)),
-      price: disp.executorPrice,
-      deposit: disp.executorDeposit,
-      remaining: disp.executorRemaining,
+      price: order.executorPrice,
+      deposit: order.executorDeposit,
+      remaining: order.executorRemaining,
       deliveryDate: order.executorDeliveryDate || '',
       executorName: order.executor?.name || '',
       notes: order.notes || '',
     }
-  }, [order, disp, parsedImages, selectedExecutorIdx])
+  }, [order, parsedImages, selectedExecutorIdx])
 
   if (!order || !disp) return null
 
@@ -207,7 +206,6 @@ export function OrderTicketsModal({
           : setVeroulaToggleState
 
   const remainingPlusShipping = disp.remaining + disp.shippingCost
-  const isSar = disp.currency === 'SAR'
   const activeExecutionImage =
     executionData.images[selectedImageIdx] ?? executionData.images[0] ?? ''
 
@@ -437,14 +435,21 @@ export function OrderTicketsModal({
               )}
             </div>
 
-            {/* ~30% of the card: Executor price, executor deposit, executor delivery date, notes */}
+            {/* ~30% of the card: Client name, executor price, executor deposit, executor delivery date, notes */}
             <div className="space-y-2">
+              {toggles.clientName && (
+                <div className="flex items-center justify-between bg-black/[0.04] rounded-xl px-2.5 py-1.5 border border-gray-200/80 text-xs">
+                  <span className="font-medium text-gray-600">العميل</span>
+                  <span className="font-bold text-gray-900">{order.clientName}</span>
+                </div>
+              )}
+
               <div className="grid grid-cols-3 gap-2 text-center bg-black/[0.04] rounded-xl p-2 border border-gray-200/80">
                 {toggles.executorPrice && (
                   <div>
                     <span className="text-[10px] font-medium text-gray-600 block">سعر المنفذ</span>
                     <span className="text-xs font-bold text-gray-900">
-                      {formatCurrency(executionData.price, disp.currency)}
+                      {formatCurrency(executionData.price, 'EGP')}
                     </span>
                   </div>
                 )}
@@ -452,7 +457,7 @@ export function OrderTicketsModal({
                   <div>
                     <span className="text-[10px] font-medium text-gray-600 block">عربون المنفذ</span>
                     <span className="text-xs font-bold text-gray-900">
-                      {formatCurrency(executionData.deposit, disp.currency)}
+                      {formatCurrency(executionData.deposit, 'EGP')}
                     </span>
                   </div>
                 )}
@@ -470,7 +475,6 @@ export function OrderTicketsModal({
 
               {(toggles.executorName ||
                 toggles.executorRemaining ||
-                toggles.clientName ||
                 toggles.clientPhone ||
                 toggles.address ||
                 toggles.deliveryPeriod ||
@@ -488,10 +492,9 @@ export function OrderTicketsModal({
                   {toggles.executorRemaining && (
                     <Row
                       label="متبقي المنفذ"
-                      value={formatCurrency(executionData.remaining, disp.currency)}
+                      value={formatCurrency(executionData.remaining, 'EGP')}
                     />
                   )}
-                  {toggles.clientName && <Row label="العميل" value={order.clientName} />}
                   {toggles.clientPhone && order.clientPhone && (
                     <Row label="الهاتف" value={order.clientPhone} />
                   )}
@@ -593,27 +596,9 @@ export function OrderTicketsModal({
                           {ex.deliveryPeriod && <span>{ex.deliveryPeriod}</span>}
                         </div>
                         <div className="flex justify-between text-[11px] text-gray-700">
-                          <span>
-                            السعر:{' '}
-                            {formatCurrency(
-                              isSar ? egpToSar(ex.price, disp.rate) : ex.price,
-                              disp.currency,
-                            )}
-                          </span>
-                          <span>
-                            العربون:{' '}
-                            {formatCurrency(
-                              isSar ? egpToSar(ex.deposit, disp.rate) : ex.deposit,
-                              disp.currency,
-                            )}
-                          </span>
-                          <span>
-                            المتبقي:{' '}
-                            {formatCurrency(
-                              isSar ? egpToSar(ex.remaining, disp.rate) : ex.remaining,
-                              disp.currency,
-                            )}
-                          </span>
+                          <span>السعر: {formatCurrency(ex.price, 'EGP')}</span>
+                          <span>العربون: {formatCurrency(ex.deposit, 'EGP')}</span>
+                          <span>المتبقي: {formatCurrency(ex.remaining, 'EGP')}</span>
                         </div>
                         {ex.notes && <p className="text-[10px] text-gray-600">{ex.notes}</p>}
                         {ex.images && ex.images.length > 0 && (
@@ -647,22 +632,22 @@ export function OrderTicketsModal({
               {toggles.clientRemaining && (
                 <Row label="المتبقي" value={formatCurrency(disp.remaining, disp.currency)} />
               )}
-              {toggles.executorPrice && disp.executorPrice > 0 && (
+              {toggles.executorPrice && order.executorPrice > 0 && (
                 <Row
                   label="سعر المنفذ"
-                  value={formatCurrency(disp.executorPrice, disp.currency)}
+                  value={formatCurrency(order.executorPrice, 'EGP')}
                 />
               )}
-              {toggles.executorDeposit && disp.executorDeposit > 0 && (
+              {toggles.executorDeposit && order.executorDeposit > 0 && (
                 <Row
                   label="عربون المنفذ"
-                  value={formatCurrency(disp.executorDeposit, disp.currency)}
+                  value={formatCurrency(order.executorDeposit, 'EGP')}
                 />
               )}
-              {toggles.executorRemaining && disp.executorRemaining > 0 && (
+              {toggles.executorRemaining && order.executorRemaining > 0 && (
                 <Row
                   label="متبقي المنفذ"
-                  value={formatCurrency(disp.executorRemaining, disp.currency)}
+                  value={formatCurrency(order.executorRemaining, 'EGP')}
                 />
               )}
               {toggles.moderatorCommission && order.moderatorCommission > 0 && (

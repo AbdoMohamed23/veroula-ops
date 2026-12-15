@@ -479,11 +479,6 @@ export function OrderModal({
                         dir="ltr"
                         className="bg-card h-10"
                       />
-                      {isSar && Number(form.executorPrice) > 0 && (
-                        <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
-                          ≈ {formatCurrency(egpToSar(Number(form.executorPrice), activeRate), 'SAR')}
-                        </p>
-                      )}
                     </div>
                     <div className="space-y-1.5">
                       <Label className="text-xs">
@@ -496,11 +491,6 @@ export function OrderModal({
                         dir="ltr"
                         className="bg-card h-10"
                       />
-                      {isSar && Number(form.executorDeposit) > 0 && (
-                        <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
-                          ≈ {formatCurrency(egpToSar(Number(form.executorDeposit), activeRate), 'SAR')}
-                        </p>
-                      )}
                     </div>
                   </div>
                   <div className="space-y-1.5">
@@ -577,11 +567,6 @@ export function OrderModal({
                               dir="ltr"
                               className="bg-background h-9 rounded-xl text-xs"
                             />
-                            {isSar && priceNum > 0 && (
-                              <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
-                                ≈ {formatCurrency(egpToSar(priceNum, activeRate), 'SAR')}
-                              </p>
-                            )}
                           </div>
                           <div className="space-y-1">
                             <Label className="text-[11px] text-muted-foreground">
@@ -597,11 +582,6 @@ export function OrderModal({
                               dir="ltr"
                               className="bg-background h-9 rounded-xl text-xs"
                             />
-                            {isSar && depNum > 0 && (
-                              <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
-                                ≈ {formatCurrency(egpToSar(depNum, activeRate), 'SAR')}
-                              </p>
-                            )}
                           </div>
                         </div>
 
@@ -609,7 +589,6 @@ export function OrderModal({
                           <span className="text-muted-foreground">المتبقي لهذه المنفذة:</span>
                           <span className="font-semibold text-amber-500" dir="ltr">
                             {formatCurrency(remNum)}
-                            {isSar ? ` (${formatCurrency(egpToSar(remNum, activeRate), 'SAR')})` : ''}
                           </span>
                         </div>
 
