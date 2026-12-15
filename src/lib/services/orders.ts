@@ -1,7 +1,8 @@
 import { mapOrder } from '@/lib/db-mapper'
+import { SAR_TO_EGP } from '@/lib/format'
 import { logActivity } from '@/lib/services/activity'
 import { supabase } from '@/lib/supabase'
-import type { Order, OrderExecutorItem, OrderStatus } from '@/types/ops'
+import type { Order, OrderCurrency, OrderExecutorItem, OrderStatus } from '@/types/ops'
 
 const ORDER_SELECT = `
   *,
@@ -62,6 +63,7 @@ export type OrderMutationPayload = Partial<{
   executorDeposit: number
   moderatorCommission: number
   deliveryPeriod: string
+  executorDeliveryDate: string
   status: OrderStatus
   isUrgent: boolean
   productId: string | null
@@ -69,12 +71,25 @@ export type OrderMutationPayload = Partial<{
   executorsDetail?: OrderExecutorItem[] | null
   customerMeta?: string | null
   notes?: string | null
+  currency?: OrderCurrency
+  exchangeRate?: number
 }>
 
+function round2(n: number) {
+  return Math.round(n * 100) / 100
+}
+
 function calcOrderFields(payload: OrderMutationPayload) {
-  const totalPrice = Number(payload.totalPrice) || 0
-  const deposit = Number(payload.deposit) || 0
-  const shippingCost = Number(payload.shippingCost) || 0
+  const isSar = payload.currency === 'SAR'
+  const rate = isSar ? (Number(payload.exchangeRate) || SAR_TO_EGP) : 1
+
+  const rawTotalPrice = Number(payload.totalPrice) || 0
+  const rawDeposit = Number(payload.deposit) || 0
+  const rawShippingCost = Number(payload.shippingCost) || 0
+
+  const totalPrice = isSar ? round2(rawTotalPrice * rate) : rawTotalPrice
+  const deposit = isSar ? round2(rawDeposit * rate) : rawDeposit
+  const shippingCost = isSar ? round2(rawShippingCost * rate) : rawShippingCost
   
   let executorPrice = Number(payload.executorPrice) || 0
   let executorDeposit = Number(payload.executorDeposit) || 0
@@ -86,11 +101,11 @@ function calcOrderFields(payload: OrderMutationPayload) {
 
   const moderatorCommission = Number(payload.moderatorCommission) || 0
   const isUrgent = Boolean(payload.isUrgent)
-  const remaining = totalPrice - deposit
-  const executorRemaining = executorPrice - executorDeposit
+  const remaining = round2(totalPrice - deposit)
+  const executorRemaining = round2(executorPrice - executorDeposit)
   const netProfit = isUrgent
     ? totalPrice
-    : totalPrice - executorPrice - moderatorCommission
+    : round2(totalPrice - executorPrice - moderatorCommission)
 
   return {
     total_price: totalPrice,
@@ -207,6 +222,39 @@ async function applyStatusStockChange(
   }
 }
 
+function applyOrderCustomerMeta(
+  customerMetaObj: Record<string, unknown>,
+  payload: OrderMutationPayload,
+) {
+  if (payload.executorsDetail !== undefined) {
+    if (payload.executorsDetail && payload.executorsDetail.length > 0) {
+      customerMetaObj.executors_detail = payload.executorsDetail
+    } else {
+      delete customerMetaObj.executors_detail
+    }
+  }
+  if (payload.executorDeliveryDate !== undefined) {
+    if (payload.executorDeliveryDate.trim()) {
+      customerMetaObj.executor_delivery_date = payload.executorDeliveryDate.trim()
+    } else {
+      delete customerMetaObj.executor_delivery_date
+    }
+  }
+  if (payload.currency === 'SAR') {
+    customerMetaObj.currency = 'SAR'
+    customerMetaObj.exchange_rate = Number(payload.exchangeRate) || SAR_TO_EGP
+    customerMetaObj.sar_total_price = Number(payload.totalPrice) || 0
+    customerMetaObj.sar_deposit = Number(payload.deposit) || 0
+    customerMetaObj.sar_shipping_cost = Number(payload.shippingCost) || 0
+  } else if (payload.currency === 'EGP') {
+    delete customerMetaObj.currency
+    delete customerMetaObj.exchange_rate
+    delete customerMetaObj.sar_total_price
+    delete customerMetaObj.sar_deposit
+    delete customerMetaObj.sar_shipping_cost
+  }
+}
+
 export async function createOrder(payload: OrderMutationPayload & Record<string, unknown>): Promise<Order> {
   const {
     data: { user },
@@ -226,9 +274,7 @@ export async function createOrder(payload: OrderMutationPayload & Record<string,
   if (payload.customerMeta) {
     try { customerMetaObj = JSON.parse(payload.customerMeta) } catch {}
   }
-  if (payload.executorsDetail && payload.executorsDetail.length > 0) {
-    customerMetaObj.executors_detail = payload.executorsDetail
-  }
+  applyOrderCustomerMeta(customerMetaObj, payload)
 
   const { data, error } = await supabase
     .from('ops_orders')
@@ -282,13 +328,7 @@ export async function updateOrder(id: string, payload: OrderMutationPayload & Re
     try { customerMetaObj = JSON.parse(payload.customerMeta) } catch {}
   }
 
-  if (payload.executorsDetail !== undefined) {
-    if (payload.executorsDetail && payload.executorsDetail.length > 0) {
-      customerMetaObj.executors_detail = payload.executorsDetail
-    } else {
-      delete customerMetaObj.executors_detail
-    }
-  }
+  applyOrderCustomerMeta(customerMetaObj, payload)
 
   const { data, error } = await supabase
     .from('ops_orders')

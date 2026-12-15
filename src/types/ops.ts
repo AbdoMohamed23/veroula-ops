@@ -1,5 +1,6 @@
 export type TabId = 'dashboard' | 'orders' | 'supply' | 'catalog' | 'team' | 'moderator'
 export type OrderStatus = 'pending' | 'completed' | 'cancelled'
+export type OrderCurrency = 'EGP' | 'SAR'
 
 export interface Executor {
   id: string
@@ -54,6 +55,7 @@ export interface Order {
   executorRemaining: number
   moderatorCommission: number
   deliveryPeriod: string
+  executorDeliveryDate?: string
   netProfit: number
   status: OrderStatus
   isUrgent: boolean
@@ -71,6 +73,11 @@ export interface Order {
   governorate?: string
   customerMeta?: string | null
   notes?: string | null
+  currency?: OrderCurrency
+  exchangeRate?: number
+  sarTotalPrice?: number
+  sarDeposit?: number
+  sarShippingCost?: number
 }
 
 export interface Expense {

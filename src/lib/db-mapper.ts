@@ -1,9 +1,11 @@
+import { SAR_TO_EGP } from '@/lib/format'
 import type {
   Activity,
   Executor,
   Expense,
   ModeratorPaymentRecord,
   Order,
+  OrderCurrency,
   Product,
   SupplyOrder,
   OwnerDebt,
@@ -48,12 +50,31 @@ export function mapOrder(row: Record<string, unknown>): Order {
   const product = row.product as Record<string, unknown> | null | undefined
 
   let executorsDetail = null
+  let executorDeliveryDate =
+    row.executor_delivery_date != null ? String(row.executor_delivery_date) : ''
+  let currency: OrderCurrency = 'EGP'
+  let exchangeRate = SAR_TO_EGP
+  let sarTotalPrice: number | undefined
+  let sarDeposit: number | undefined
+  let sarShippingCost: number | undefined
   if (row.customer_meta) {
     try {
       const meta = JSON.parse(String(row.customer_meta))
       if (Array.isArray(meta.executors_detail)) {
         executorsDetail = meta.executors_detail
       }
+      if (!executorDeliveryDate && meta.executor_delivery_date != null) {
+        executorDeliveryDate = String(meta.executor_delivery_date)
+      }
+      if (meta.currency === 'SAR') {
+        currency = 'SAR'
+      }
+      if (meta.exchange_rate != null && Number(meta.exchange_rate) > 0) {
+        exchangeRate = Number(meta.exchange_rate)
+      }
+      if (meta.sar_total_price != null) sarTotalPrice = num(meta.sar_total_price)
+      if (meta.sar_deposit != null) sarDeposit = num(meta.sar_deposit)
+      if (meta.sar_shipping_cost != null) sarShippingCost = num(meta.sar_shipping_cost)
     } catch {}
   }
 
@@ -73,6 +94,7 @@ export function mapOrder(row: Record<string, unknown>): Order {
     executorRemaining: num(row.executor_remaining),
     moderatorCommission: num(row.moderator_commission),
     deliveryPeriod: String(row.delivery_period ?? ''),
+    executorDeliveryDate,
     netProfit: num(row.net_profit),
     status: row.status as Order['status'],
     isUrgent: Boolean(row.is_urgent),
@@ -90,6 +112,11 @@ export function mapOrder(row: Record<string, unknown>): Order {
     governorate: row.governorate != null ? String(row.governorate) : undefined,
     customerMeta: row.customer_meta != null ? String(row.customer_meta) : null,
     notes: row.notes != null ? String(row.notes) : null,
+    currency,
+    exchangeRate,
+    sarTotalPrice,
+    sarDeposit,
+    sarShippingCost,
   }
 }
 

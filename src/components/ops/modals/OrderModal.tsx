@@ -12,9 +12,9 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { formatCurrency } from '@/lib/format'
+import { formatCurrency, getOrderRate, egpToSar, SAR_TO_EGP } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import type { Executor, Order, OrderExecutorItem, OrderStatus } from '@/types/ops'
+import type { Executor, Order, OrderCurrency, OrderExecutorItem, OrderStatus } from '@/types/ops'
 
 type ExecutorMode = 'single' | 'multiple'
 
@@ -46,6 +46,9 @@ export function OrderModal({
   const isUrgent = order?.isUrgent ?? false
 
   const [executorMode, setExecutorMode] = useState<ExecutorMode>('single')
+  const [currency, setCurrency] = useState<OrderCurrency>('EGP')
+  const isSar = currency === 'SAR'
+  const activeRate = order && isSar ? getOrderRate(order.exchangeRate) : SAR_TO_EGP
   const [form, setForm] = useState({
     clientName: '',
     clientPhone: '',
@@ -58,6 +61,7 @@ export function OrderModal({
     executorDeposit: '',
     moderatorCommission: '',
     deliveryPeriod: '',
+    executorDeliveryDate: '',
     status: 'pending' as OrderStatus,
     notes: '',
   })
@@ -68,19 +72,32 @@ export function OrderModal({
     if (!open) return
     if (order) {
       const hasMulti = Array.isArray(order.executorsDetail) && order.executorsDetail.length > 0
+      const orderCurrency: OrderCurrency = order.currency === 'SAR' ? 'SAR' : 'EGP'
+      const rate = getOrderRate(order.exchangeRate)
       setExecutorMode(hasMulti ? 'multiple' : 'single')
+      setCurrency(orderCurrency)
       setForm({
         clientName: order.clientName,
         clientPhone: order.clientPhone,
         address: order.address,
-        totalPrice: String(order.totalPrice),
-        deposit: String(order.deposit),
-        shippingCost: String(order.shippingCost),
+        totalPrice:
+          orderCurrency === 'SAR'
+            ? String(order.sarTotalPrice ?? Math.round(egpToSar(order.totalPrice, rate) * 100) / 100)
+            : String(order.totalPrice),
+        deposit:
+          orderCurrency === 'SAR'
+            ? String(order.sarDeposit ?? Math.round(egpToSar(order.deposit, rate) * 100) / 100)
+            : String(order.deposit),
+        shippingCost:
+          orderCurrency === 'SAR'
+            ? String(order.sarShippingCost ?? Math.round(egpToSar(order.shippingCost, rate) * 100) / 100)
+            : String(order.shippingCost),
         executorId: order.executorId || 'none',
         executorPrice: String(order.executorPrice),
         executorDeposit: String(order.executorDeposit),
         moderatorCommission: String(order.moderatorCommission),
         deliveryPeriod: order.deliveryPeriod,
+        executorDeliveryDate: order.executorDeliveryDate || '',
         status: order.status,
         notes: order.notes || '',
       })
@@ -106,6 +123,7 @@ export function OrderModal({
       }
     } else {
       setExecutorMode('single')
+      setCurrency('EGP')
       setForm({
         clientName: '',
         clientPhone: '',
@@ -118,6 +136,7 @@ export function OrderModal({
         executorDeposit: '',
         moderatorCommission: '',
         deliveryPeriod: '',
+        executorDeliveryDate: '',
         status: 'pending',
         notes: '',
       })
@@ -178,6 +197,8 @@ export function OrderModal({
       shippingCost: Number(form.shippingCost) || 0,
       moderatorCommission: Number(form.moderatorCommission) || 0,
       notes: form.notes.trim(),
+      currency,
+      exchangeRate: activeRate,
     }
 
     if (isUrgent) {
@@ -188,6 +209,7 @@ export function OrderModal({
         executorPrice: 0,
         executorDeposit: 0,
         deliveryPeriod: '',
+        executorDeliveryDate: '',
         executorsDetail: null,
         ...(isEdit ? { status: form.status } : {}),
       })
@@ -213,7 +235,7 @@ export function OrderModal({
           }
         })
 
-      const combinedPeriods = Array.from(
+      const combinedExecutorPeriods = Array.from(
         new Set(validItems.map((i) => i.deliveryPeriod).filter(Boolean)),
       ).join(' | ')
 
@@ -223,7 +245,8 @@ export function OrderModal({
         executorId: validItems[0]?.executorId || null,
         executorPrice: multiTotals.totalPrice,
         executorDeposit: multiTotals.totalDeposit,
-        deliveryPeriod: combinedPeriods,
+        deliveryPeriod: form.deliveryPeriod.trim(),
+        executorDeliveryDate: combinedExecutorPeriods,
         executorsDetail: validItems,
         ...(isEdit ? { status: form.status } : {}),
       })
@@ -236,7 +259,8 @@ export function OrderModal({
       executorId: form.executorId === 'none' ? null : form.executorId,
       executorPrice: Number(form.executorPrice) || 0,
       executorDeposit: Number(form.executorDeposit) || 0,
-      deliveryPeriod: form.deliveryPeriod,
+      deliveryPeriod: form.deliveryPeriod.trim(),
+      executorDeliveryDate: form.executorDeliveryDate.trim(),
       executorsDetail: null,
       ...(isEdit ? { status: form.status } : {}),
     })
@@ -254,6 +278,44 @@ export function OrderModal({
             <Label className="text-xs">الصور العامة للأوردر</Label>
             <SimpleImageUpload images={images} onChange={setImages} />
           </div>
+          {!isUrgent && (
+            <div className="space-y-1.5 bg-muted/40 p-2.5 rounded-xl border border-border/60">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs font-semibold">نوع الأوردر (العملة)</Label>
+                {isSar && (
+                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+                    1 ر.س = {activeRate} ج.م
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 bg-background/70 p-1 rounded-xl border border-border/50">
+                <button
+                  type="button"
+                  onClick={() => setCurrency('EGP')}
+                  className={cn(
+                    'py-1.5 rounded-lg text-xs font-medium transition-colors',
+                    currency === 'EGP'
+                      ? 'bg-primary text-primary-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  مصري (ج.م)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrency('SAR')}
+                  className={cn(
+                    'py-1.5 rounded-lg text-xs font-medium transition-colors',
+                    currency === 'SAR'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  سعودي (ر.س)
+                </button>
+              </div>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label className="text-xs">اسم العميل *</Label>
             <Input
@@ -282,38 +344,70 @@ export function OrderModal({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs">الإجمالي الكلي للأوردر *</Label>
+              <Label className="text-xs">
+                الإجمالي الكلي للأوردر * {isSar ? '(بالريال ر.س)' : ''}
+              </Label>
               <Input
                 type="number"
+                step="any"
                 value={form.totalPrice}
                 onChange={(e) => setForm({ ...form, totalPrice: e.target.value })}
                 dir="ltr"
                 className="bg-card h-10"
                 required
               />
+              {isSar && Number(form.totalPrice) > 0 && (
+                <p className="text-[10px] text-muted-foreground">
+                  ≈ {formatCurrency(Number(form.totalPrice) * activeRate, 'EGP')}
+                </p>
+              )}
             </div>
             {!isUrgent && (
               <div className="space-y-1.5">
-                <Label className="text-xs">عربون العميل</Label>
+                <Label className="text-xs">
+                  عربون العميل {isSar ? '(بالريال ر.س)' : ''}
+                </Label>
                 <Input
                   type="number"
+                  step="any"
                   value={form.deposit}
                   onChange={(e) => setForm({ ...form, deposit: e.target.value })}
                   dir="ltr"
                   className="bg-card h-10"
                 />
+                {isSar && Number(form.deposit) > 0 && (
+                  <p className="text-[10px] text-muted-foreground">
+                    ≈ {formatCurrency(Number(form.deposit) * activeRate, 'EGP')}
+                  </p>
+                )}
               </div>
             )}
           </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs">الشحن (معلومة)</Label>
-            <Input
-              type="number"
-              value={form.shippingCost}
-              onChange={(e) => setForm({ ...form, shippingCost: e.target.value })}
-              dir="ltr"
-              className="bg-card h-10"
-            />
+          <div className={cn('grid gap-3', isUrgent ? 'grid-cols-1' : 'grid-cols-2')}>
+            <div className="space-y-1.5">
+              <Label className="text-xs">
+                الشحن {isSar ? '(بالريال ر.س - معلومة)' : '(معلومة)'}
+              </Label>
+              <Input
+                type="number"
+                step="any"
+                value={form.shippingCost}
+                onChange={(e) => setForm({ ...form, shippingCost: e.target.value })}
+                dir="ltr"
+                className="bg-card h-10"
+              />
+            </div>
+            {!isUrgent && (
+              <div className="space-y-1.5">
+                <Label className="text-xs">مدة تسليم العميل</Label>
+                <Input
+                  value={form.deliveryPeriod}
+                  onChange={(e) => setForm({ ...form, deliveryPeriod: e.target.value })}
+                  placeholder="مثال: 7 أيام أو 25/12"
+                  className="bg-card h-10"
+                />
+              </div>
+            )}
           </div>
 
           {!isUrgent && (
@@ -375,7 +469,9 @@ export function OrderModal({
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                      <Label className="text-xs">سعر المنفذة</Label>
+                      <Label className="text-xs">
+                        سعر المنفذة {isSar ? '(بالمصري ج.م)' : ''}
+                      </Label>
                       <Input
                         type="number"
                         value={form.executorPrice}
@@ -383,9 +479,16 @@ export function OrderModal({
                         dir="ltr"
                         className="bg-card h-10"
                       />
+                      {isSar && Number(form.executorPrice) > 0 && (
+                        <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
+                          ≈ {formatCurrency(egpToSar(Number(form.executorPrice), activeRate), 'SAR')}
+                        </p>
+                      )}
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-xs">عربون المنفذة</Label>
+                      <Label className="text-xs">
+                        عربون المنفذة {isSar ? '(بالمصري ج.م)' : ''}
+                      </Label>
                       <Input
                         type="number"
                         value={form.executorDeposit}
@@ -393,14 +496,19 @@ export function OrderModal({
                         dir="ltr"
                         className="bg-card h-10"
                       />
+                      {isSar && Number(form.executorDeposit) > 0 && (
+                        <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
+                          ≈ {formatCurrency(egpToSar(Number(form.executorDeposit), activeRate), 'SAR')}
+                        </p>
+                      )}
                     </div>
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs">مدة التسليم</Label>
+                    <Label className="text-xs">تاريخ الاستلام من المنفذ</Label>
                     <Input
-                      value={form.deliveryPeriod}
-                      onChange={(e) => setForm({ ...form, deliveryPeriod: e.target.value })}
-                      placeholder="مثال: 5 أيام"
+                      value={form.executorDeliveryDate}
+                      onChange={(e) => setForm({ ...form, executorDeliveryDate: e.target.value })}
+                      placeholder="مثال: 20/12 أو 4 أيام"
                       className="bg-card h-10"
                     />
                   </div>
@@ -457,7 +565,7 @@ export function OrderModal({
                         <div className="grid grid-cols-2 gap-2.5">
                           <div className="space-y-1">
                             <Label className="text-[11px] text-muted-foreground">
-                              السعر للمنفذة
+                              السعر للمنفذة {isSar ? '(ج.م)' : ''}
                             </Label>
                             <Input
                               type="number"
@@ -469,10 +577,15 @@ export function OrderModal({
                               dir="ltr"
                               className="bg-background h-9 rounded-xl text-xs"
                             />
+                            {isSar && priceNum > 0 && (
+                              <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
+                                ≈ {formatCurrency(egpToSar(priceNum, activeRate), 'SAR')}
+                              </p>
+                            )}
                           </div>
                           <div className="space-y-1">
                             <Label className="text-[11px] text-muted-foreground">
-                              العربون لها
+                              العربون لها {isSar ? '(ج.م)' : ''}
                             </Label>
                             <Input
                               type="number"
@@ -484,6 +597,11 @@ export function OrderModal({
                               dir="ltr"
                               className="bg-background h-9 rounded-xl text-xs"
                             />
+                            {isSar && depNum > 0 && (
+                              <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
+                                ≈ {formatCurrency(egpToSar(depNum, activeRate), 'SAR')}
+                              </p>
+                            )}
                           </div>
                         </div>
 
@@ -491,17 +609,20 @@ export function OrderModal({
                           <span className="text-muted-foreground">المتبقي لهذه المنفذة:</span>
                           <span className="font-semibold text-amber-500" dir="ltr">
                             {formatCurrency(remNum)}
+                            {isSar ? ` (${formatCurrency(egpToSar(remNum, activeRate), 'SAR')})` : ''}
                           </span>
                         </div>
 
                         <div className="space-y-1">
-                          <Label className="text-[11px] text-muted-foreground">مدة التسليم</Label>
+                          <Label className="text-[11px] text-muted-foreground">
+                            تاريخ الاستلام من المنفذ
+                          </Label>
                           <Input
                             value={item.deliveryPeriod}
                             onChange={(e) =>
                               handleUpdateExecutorItem(idx, 'deliveryPeriod', e.target.value)
                             }
-                            placeholder="مثال: 3 أيام"
+                            placeholder="مثال: 20/12 أو 3 أيام"
                             className="bg-background h-9 rounded-xl text-xs"
                           />
                         </div>
@@ -574,7 +695,9 @@ export function OrderModal({
           )}
 
           <div className="space-y-1.5">
-            <Label className="text-xs">عمولة المودريتور</Label>
+            <Label className="text-xs">
+              عمولة المودريتور {isSar ? '(بالمصري ج.م)' : ''}
+            </Label>
             <Input
               type="number"
               value={form.moderatorCommission}

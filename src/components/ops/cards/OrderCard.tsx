@@ -11,7 +11,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { formatCurrency, formatDate } from '@/lib/format'
+import { egpToSar, formatCurrency, formatDate, getOrderDisplayAmounts } from '@/lib/format'
 import { getStatusBadge } from '@/lib/status'
 import { cn } from '@/lib/utils'
 import type { Order, Product } from '@/types/ops'
@@ -74,6 +74,8 @@ export function OrderCard({
   const [actionsOpen, setActionsOpen] = useState(false)
   const actionsRef = useRef<HTMLDivElement>(null)
   const isStore = isStoreOrder(order)
+  const disp = useMemo(() => getOrderDisplayAmounts(order), [order])
+  const isSar = disp.currency === 'SAR'
   const storeItems = useMemo(() => parseStoreOrderItems(order.orderItems), [order.orderItems])
   const customerMeta = useMemo(() => parseCustomerMeta(order.customerMeta), [order.customerMeta])
   const hasTopBadge = order.isUrgent || isStore
@@ -132,9 +134,14 @@ export function OrderCard({
       {/* Header: name + status on right, date + images on left */}
       <div className={cn('flex items-start justify-between gap-2', hasTopBadge ? 'pt-5' : 'pt-1')}>
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex items-center gap-2 mb-1 flex-wrap">
             <h3 className="text-foreground font-semibold text-sm truncate">{order.clientName}</h3>
             {getStatusBadge(order.status)}
+            {isSar && (
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                سعودي
+              </span>
+            )}
           </div>
           {order.executorsDetail && order.executorsDetail.length > 0 ? (
             <p className="text-muted-foreground text-xs">
@@ -214,15 +221,26 @@ export function OrderCard({
       <div className="grid grid-cols-3 gap-2 text-center text-xs">
         <div>
           <p className="text-muted-foreground text-[10px]">الإجمالي</p>
-          <p className="text-foreground font-medium">{formatCurrency(order.totalPrice)}</p>
+          <p className="text-foreground font-medium">
+            {formatCurrency(disp.totalPrice, disp.currency)}
+          </p>
         </div>
         <div>
           <p className="text-muted-foreground text-[10px]">العربون</p>
-          <p className="text-amber-400 font-medium">{formatCurrency(order.deposit)}</p>
+          <p className="text-amber-400 font-medium">
+            {formatCurrency(disp.deposit, disp.currency)}
+          </p>
         </div>
         <div>
           <p className="text-muted-foreground text-[10px]">صافي الربح</p>
-          <p className="text-green-400 font-medium">{formatCurrency(order.netProfit)}</p>
+          <p className="text-green-400 font-medium">
+            {formatCurrency(disp.netProfit, disp.currency)}
+          </p>
+          {isSar && (
+            <p className="text-[9px] text-muted-foreground">
+              ≈ {formatCurrency(order.netProfit, 'EGP')}
+            </p>
+          )}
         </div>
       </div>
 
@@ -254,8 +272,14 @@ export function OrderCard({
           )}
           {order.deliveryPeriod && (
             <div className="flex justify-between gap-2">
-              <span className="text-muted-foreground shrink-0">مدة التسليم</span>
+              <span className="text-muted-foreground shrink-0">مدة تسليم العميل</span>
               <span className="text-left">{order.deliveryPeriod}</span>
+            </div>
+          )}
+          {order.executorDeliveryDate && (
+            <div className="flex justify-between gap-2">
+              <span className="text-muted-foreground shrink-0">تاريخ الاستلام من المنفذ</span>
+              <span className="text-left">{order.executorDeliveryDate}</span>
             </div>
           )}
           {order.executorsDetail && order.executorsDetail.length > 0 && (
@@ -281,16 +305,20 @@ export function OrderCard({
                   <div className="grid grid-cols-3 gap-1 text-[10px] text-center bg-card/80 p-1.5 rounded-lg border border-border/40">
                     <div>
                       <span className="text-muted-foreground text-[9px] block">السعر</span>
-                      <span className="font-medium text-foreground">{formatCurrency(ex.price)}</span>
+                      <span className="font-medium text-foreground">
+                        {formatCurrency(isSar ? egpToSar(ex.price, disp.rate) : ex.price, disp.currency)}
+                      </span>
                     </div>
                     <div>
                       <span className="text-muted-foreground text-[9px] block">العربون</span>
-                      <span className="text-green-500 font-medium">{formatCurrency(ex.deposit)}</span>
+                      <span className="text-green-500 font-medium">
+                        {formatCurrency(isSar ? egpToSar(ex.deposit, disp.rate) : ex.deposit, disp.currency)}
+                      </span>
                     </div>
                     <div>
                       <span className="text-muted-foreground text-[9px] block">المتبقي</span>
                       <span className="text-amber-500 font-medium">
-                        {formatCurrency(ex.remaining)}
+                        {formatCurrency(isSar ? egpToSar(ex.remaining, disp.rate) : ex.remaining, disp.currency)}
                       </span>
                     </div>
                   </div>
